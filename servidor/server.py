@@ -1,11 +1,13 @@
 """API privada. Requiere HTTPS en proxy y volumen persistente."""
-import hmac,json,os,sqlite3,re,datetime
+import hmac,json,os,sqlite3,re,datetime,time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from contextlib import contextmanager
-READ=os.getenv('VJ_READ_TOKEN','');WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
-READY=len(READ)>=32 and len(WRITE)>=32 and READ!=WRITE and ORIGIN.startswith('https://') and bool(DB)
+WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
+CLIENT_ID=os.getenv('VJ_GOOGLE_CLIENT_ID','').strip();ALLOWED=os.getenv('VJ_ALLOWED_EMAIL','').strip().lower()
+READY=len(WRITE)>=32 and ORIGIN.startswith('https://') and bool(DB)
+AUTH_READY=READY and bool(re.fullmatch(r'[\w.-]+\.apps\.googleusercontent\.com',CLIENT_ID)) and bool(re.fullmatch(r'[^@\s]+@gmail\.com',ALLOWED))
 @contextmanager
 def db():
     con=sqlite3.connect(DB,timeout=30)
@@ -23,12 +25,32 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Origin',ORIGIN);self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type');self.send_header('Access-Control-Allow-Methods','GET, OPTIONS')
         self.end_headers();self.wfile.write(b)
     def authorized(self,token):return READY and hmac.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token).encode())
+    def google_identity(self):
+        if not AUTH_READY or self.headers.get('Origin')!=ORIGIN:return None
+        header=self.headers.get('Authorization','')
+        if not header.startswith('Bearer ') or not 1<=len(header[7:])<=8192:return None
+        try:
+            from google.oauth2 import id_token
+            from google.auth.transport import requests
+            claims=id_token.verify_oauth2_token(header[7:],requests.Request(),CLIENT_ID)
+            if claims.get('iss') not in ('accounts.google.com','https://accounts.google.com') or claims.get('email_verified') is not True or not claims.get('sub'):return None
+            email=str(claims.get('email','')).lower()
+            if not hmac.compare_digest(email,ALLOWED):return None
+            ttl=int(claims['exp']-time.time())
+            if ttl<=0:return None
+            return {'authenticated':True,'email':email,'expires_in':ttl}
+        except Exception:return None
     def do_OPTIONS(self):self.reply(200 if READY and self.headers.get('Origin')==ORIGIN else 403,{})
     def do_GET(self):
         path=urlsplit(self.path).path
-        if path=='/health':return self.reply(200 if READY else 503,{'status':'configured' if READY else 'setup'})
-        if path!='/api/snapshot':return self.reply(404,{'error':'not found'})
-        if not self.authorized(READ):return self.reply(401,{'error':'unauthorized'})
+        if path=='/health':return self.reply(200 if AUTH_READY else 503,{'status':'configured' if AUTH_READY else 'setup'})
+        if path=='/api/auth/config':
+            if not AUTH_READY or self.headers.get('Origin')!=ORIGIN:return self.reply(503,{'error':'auth not configured'})
+            return self.reply(200,{'client_id':CLIENT_ID})
+        if path not in ('/api/auth/me','/api/snapshot'):return self.reply(404,{'error':'not found'})
+        identity=self.google_identity()
+        if not identity:return self.reply(401,{'error':'unauthorized'})
+        if path=='/api/auth/me':return self.reply(200,identity)
         with db() as c:row=c.execute('SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1').fetchone()
         self.reply(200,json.loads(row[0]) if row else {'cases':[],'corte':None})
     def do_POST(self):

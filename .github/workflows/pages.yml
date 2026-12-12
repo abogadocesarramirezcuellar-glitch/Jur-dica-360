@@ -19,9 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Preparar solo archivos públicos
+        env:
+          VJ_API_URL: ${{ vars.VJ_API_URL }}
         run: |
           mkdir public
           cp index.html styles.css app.js .nojekyll public/
+          python -c 'import json,os,pathlib; pathlib.Path("public/auth-config.json").write_text(json.dumps({"api_url":os.environ.get("VJ_API_URL","")}))'
           node --check app.js
           python -m py_compile agente/agent.py servidor/server.py
       - uses: actions/configure-pages@v5
