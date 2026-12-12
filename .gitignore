@@ -1,0 +1,11 @@
+config.json
+estado.privado.json
+*.db
+*.sqlite*
+*.xlsx
+*.xlsm
+*.xls
+*.pdf
+.venv/
+__pycache__/
+.env
