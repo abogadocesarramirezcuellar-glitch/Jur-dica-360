@@ -30,6 +30,8 @@ jobs:
           node tests/inventory.cjs
           node tests/recovery.cjs
           node tests/reports.cjs
+          node tests/xlsx-export.cjs
+          python -c "import zipfile,xml.etree.ElementTree as E; z=zipfile.ZipFile('/tmp/j360-test.xlsx'); assert z.testzip() is None; root=E.fromstring(z.read('xl/worksheets/sheet1.xml')); assert any(c.attrib.get('t')=='inlineStr' and '41001418900720250126300' in ''.join(c.itertext()) for c in root.iter() if c.tag.endswith('}c'))"
           python -m py_compile agente/agent.py servidor/server.py
           python servidor/test_setup.py
           python servidor/test_pgstore.py
