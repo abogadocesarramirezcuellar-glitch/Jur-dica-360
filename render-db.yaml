@@ -1,0 +1,17 @@
+# Adopt only the existing API. The database remains separate and private.
+services:
+  - type: web
+    name: juridica-360-api
+    runtime: python
+    repo: https://github.com/abogadocesarramirezcuellar-glitch/Jur-dica-360
+    branch: main
+    region: virginia
+    plan: free
+    buildCommand: pip install -r servidor/requirements.txt
+    startCommand: python servidor/server.py
+    autoDeployTrigger: commit
+    envVars:
+      - key: VJ_DATABASE_URL
+        fromDatabase:
+          name: juridica-360-datos
+          property: connectionString

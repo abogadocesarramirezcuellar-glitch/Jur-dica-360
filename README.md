@@ -29,3 +29,6 @@ Integraciones permite seleccionar LISTADO DE PROCESOS.xlsx (o LISTADO DE PROCESO
 
 ## Precarga privada (v4.4)
 El servidor lee las dos copias binarias desde variables privadas VJ_BOOK_PROCESOS y VJ_BOOK_LIQUIDACIONES. `/api/books` exige el mismo token Google verificado que `/api/snapshot`. El repositorio y GitHub Pages solo contienen código, no los libros. Las copias se pueden actualizar desde Drive por el operador autorizado. La copia local seleccionada prevalece durante la sesión. La variable privada VJ_CUT_JSON permite mostrar un corte judicial independiente cuando todavía no hay base conectada; no sustituye el histórico persistente. No incluir datos en logs o repositorio. Base gratuita Render caduca a los 30 días; no es almacenamiento definitivo.
+
+## Conexión PostgreSQL
+El módulo pgstore.py registra de manera idempotente los cortes privados autorizados de VJ_CUT_JSON en PostgreSQL cuando existe VJ_DATABASE_URL. La configuración render-db.yaml referencia la base existente sin exponer su contraseña. Aplicar solamente tras revisar y aprobar el plan de adopción del servicio existente. La base gratuita caduca el 12/01/2027; conservar respaldo en Drive y definir persistencia posterior. Si la conexión falla se mantiene la lectura de la copia privada de Render, pero no se declara persistencia SQL verificada.

@@ -4,6 +4,8 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from contextlib import contextmanager
+from pgstore import load_snapshot,probe,validated_cut
+PG_URL=os.getenv('VJ_DATABASE_URL','')
 WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
 CLIENT_ID=os.getenv('VJ_GOOGLE_CLIENT_ID','').strip();ALLOWED=os.getenv('VJ_ALLOWED_EMAIL','').strip().lower()
 READY=len(WRITE)>=32 and ORIGIN.startswith('https://') and bool(DB)
@@ -71,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):self.reply(200 if AUTH_BASE and self.headers.get('Origin')==ORIGIN else 403,{})
     def do_GET(self):
         path=urlsplit(self.path).path
-        if path=='/health':return self.reply(200,{'status':'available','auth':AUTH_READY or KEY_READY,'storage':READY})
+        if path=='/health':return self.reply(200,{'status':'available','auth':AUTH_READY or KEY_READY,'storage':READY or probe(PG_URL)})
         if path=='/api/auth/config':
             if not AUTH_BASE or self.headers.get('Origin')!=ORIGIN:return self.reply(503,{'error':'auth not configured'})
             return self.reply(200,{'client_id':CLIENT_ID if AUTH_READY else '', 'access_key':KEY_READY})
@@ -80,12 +82,17 @@ class Handler(BaseHTTPRequestHandler):
         if not identity:return self.reply(401,{'error':'unauthorized'})
         if path=='/api/auth/me':return self.reply(200,identity)
         if path=='/api/books':return self.reply(200,{'books':private_books()})
-        if not READY:
+        if PG_URL:
             try:
-                cut=json.loads(os.getenv('VJ_CUT_JSON','null'))
-                if isinstance(cut,dict) and isinstance(cut.get('cases'),list) and cut.get('corte'):
+                cut=load_snapshot(PG_URL,os.getenv('VJ_CUT_JSON',''))
+                if cut:
+                    cut={**cut,'storage_backend':'postgresql','storage_verified':True}
                     return self.reply(200,cut)
-            except (ValueError,TypeError):pass
+                return self.reply(200,{'cases':[],'corte':None,'storage_backend':'postgresql','storage_verified':True})
+            except Exception:pass
+        if not READY:
+            cut=validated_cut(os.getenv('VJ_CUT_JSON',''))
+            if cut:return self.reply(200,{**cut,'storage_backend':'private_config','storage_verified':False})
             return self.reply(200,{'cases':[],'corte':None,'storage_pending':True})
         with db() as c:row=c.execute('SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1').fetchone()
         self.reply(200,json.loads(row[0]) if row else {'cases':[],'corte':None})
@@ -132,6 +139,9 @@ class Handler(BaseHTTPRequestHandler):
         if not (code_ok and email_ok):return self.reply(401,{'error':'unauthorized'})
         return self.reply(200,{'authenticated':True,'email':ALLOWED,'expires_in':3600,'session':issue_session()})
 if __name__=='__main__':
+    if PG_URL:
+        try:load_snapshot(PG_URL,os.getenv('VJ_CUT_JSON',''))
+        except Exception:pass
     if READY:
         Path(DB).parent.mkdir(parents=True,exist_ok=True)
         with db() as c:pass

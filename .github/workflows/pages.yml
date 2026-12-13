@@ -32,6 +32,7 @@ jobs:
           node tests/reports.cjs
           python -m py_compile agente/agent.py servidor/server.py
           python servidor/test_setup.py
+          python servidor/test_pgstore.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
