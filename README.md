@@ -38,3 +38,6 @@ Las fichas repetidas de un mismo ITEM consecutivo se agrupan únicamente cuando 
 
 ## V4.9 estados separados
 Un registro con número en el archivo pertenece al inventario independientemente de la calidad del identificador. Se contabiliza como radicado registrado; la aptitud para búsqueda exacta y la evidencia judicial son métricas independientes. La revisión técnica conserva el valor original sin modificarlo. No se otorga verificación oficial por la sola existencia de un número en Excel.
+
+## V4.9.1 presentación de identificadores
+La tabla, ficha normal y PDF solo muestran como radicado una cadena de 23 dígitos; si el archivo numérico no conserva ese dato, ofrecen consulta por partes. El valor literal de origen se conserva en un detalle técnico plegado y una columna de auditoría de Excel que no se usa como radicado. No se expanden exponentes, redondean ni completan dígitos.

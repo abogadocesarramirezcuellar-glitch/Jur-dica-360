@@ -33,3 +33,5 @@ html.dark{--ink:#e6eef7;--mut:#a5b6c9;--bg:#101a27;--surface:#1b2939;--surface2:
 .radbtn{font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}.radmeta{max-width:230px}
 
 .tag.neutral{background:var(--surface2);color:var(--mut);border:1px solid var(--line)}.card[data-metric="Radicados registrados"]{border-top:3px solid #168c81}.card[data-metric="Sin evidencia oficial"]{border-top:3px solid #8b97a7}
+
+.rad-audit{border:1px solid var(--line);padding:10px;border-radius:10px;margin:16px 0}.rad-audit code{display:block;white-space:pre-wrap;overflow-wrap:anywhere}.radbtn{font-variant-numeric:tabular-nums}
