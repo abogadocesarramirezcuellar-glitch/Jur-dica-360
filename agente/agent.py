@@ -24,6 +24,7 @@ def read_inventory(raw,sheet=''):
         for ws in ([book[sheet]] if sheet else book.worksheets):
             it=iter(ws.values); col=None; headers=[]
             for idx,row in enumerate(it):
+                labels=list(row)
                 headers=[norm(x) for x in row]
                 cols=[i for i,x in enumerate(headers) if 'radicado' in x or 'radicacion' in x]
                 if len(cols)==1: col=cols[0];sources+=1;break
@@ -31,12 +32,20 @@ def read_inventory(raw,sheet=''):
                 if idx>=49: break
             if col is None: continue
             court=next((i for i,x in enumerate(headers) if x in ('juzgado','despacho','despacho judicial')),None)
-            for row in it:
+            client=next((i for i,x in enumerate(headers) if x in ('cliente','clientes','nombre del cliente','nombre cliente','representado','representada','poderdante','nombre del representado','nombre de la representada')),None)
+            for line,row in enumerate(it,start=idx+2):
                 if not any(x is not None and str(x).strip() for x in row):continue
                 r=rad(row[col] if col<len(row) else None)
                 if not r: invalid+=1;continue
-                if r in found: duplicates+=1;continue
-                found[r]={'radicado':r,'despacho':str(row[court] or '') if court is not None and court<len(row) else ''}
+                fields=[{'campo':str(labels[i] or f'Columna {i+1}') if i<len(labels) else f'Columna {i+1}','valor':str(v)} for i,v in enumerate(row) if v is not None and str(v).strip()]
+                ficha={'hoja':ws.title,'fila':line,'campos':fields}
+                name=str(row[client] or '').strip() if client is not None and client<len(row) else ''
+                if r in found:
+                    duplicates+=1; prior=found[r];prior['fichas'].append(ficha)
+                    if name and prior.get('cliente') and norm(name)!=norm(prior['cliente']):prior['cliente_conflicto']=True;prior['cliente']=''
+                    elif name and not prior.get('cliente') and not prior.get('cliente_conflicto'):prior['cliente']=name
+                    continue
+                found[r]={'radicado':r,'cliente':name,'cliente_conflicto':False,'fichas':[ficha],'despacho':str(row[court] or '') if court is not None and court<len(row) else ''}
     finally:book.close()
     if not sources or not found:raise ValueError('Sin inventario válido; conservar corte anterior')
     return found,invalid,duplicates
