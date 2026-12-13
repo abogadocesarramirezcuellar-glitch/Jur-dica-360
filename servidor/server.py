@@ -28,7 +28,9 @@ def private_books():
     seeds=text_seeds()
     if seeds:
         try:return read_books(PG_URL,seeds)
-        except Exception:return [descriptor(g,r,False) for g,r in seeds.items()]
+        except Exception:
+            if PG_URL:raise
+            return [descriptor(g,r,False) for g,r in seeds.items()]
     books=[]
     for group,key,name in [('procesos','VJ_BOOK_PROCESOS','LISTADO DE PROCESOS.xlsx'),('liquidaciones','VJ_BOOK_LIQUIDACIONES','LISTADO DE LIQUIDACIÓN PATRIMONIAL.xlsx')]:
         value=os.getenv(key,'')
@@ -88,7 +90,8 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=='/health':return self.reply(200,{'status':'available','auth':AUTH_READY or KEY_READY,'storage':READY or probe(PG_URL)})
         if path=='/health/inventory':
-            books=private_books()
+            try:books=private_books()
+            except Exception:return self.reply(503,{'available':False,'writable':False})
             return self.reply(200,{'available':len(books)==2,'writable':len(books)==2 and all(b.get('writable') for b in books)})
         if path=='/api/auth/config':
             if not AUTH_BASE or self.headers.get('Origin')!=ORIGIN:return self.reply(503,{'error':'auth not configured'})
@@ -97,7 +100,9 @@ class Handler(BaseHTTPRequestHandler):
         identity=self.google_identity()
         if not identity:return self.reply(401,{'error':'unauthorized'})
         if path=='/api/auth/me':return self.reply(200,identity)
-        if path=='/api/books':return self.reply(200,{'books':private_books()})
+        if path=='/api/books':
+            try:return self.reply(200,{'books':private_books()})
+            except Exception:return self.reply(503,{'error':'Inventario activo temporalmente no disponible'})
         if PG_URL:
             try:
                 cut=load_snapshot(PG_URL,os.getenv('VJ_CUT_JSON',''))

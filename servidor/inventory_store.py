@@ -13,8 +13,8 @@ def decode(raw):
 def encode(rows):
     s=io.StringIO(newline='');csv.writer(s,delimiter='\t',lineterminator='\r\n').writerows(rows)
     return s.getvalue().encode('utf-8')
-def descriptor(group,raw,writable):
-    return {'group':group,'name':'LISTADO DE '+('PROCESOS' if group=='procesos' else 'LIQUIDACIONES PATRIMONIALES')+'.txt','base64':base64.b64encode(raw).decode('ascii'),'revision':revision(raw),'writable':writable}
+def descriptor(group,raw,writable,updated_at=None):
+    return {'group':group,'name':'LISTADO DE '+('PROCESOS' if group=='procesos' else 'LIQUIDACIONES PATRIMONIALES')+'.txt','base64':base64.b64encode(raw).decode('ascii'),'revision':revision(raw),'writable':writable,'updated_at':updated_at.isoformat() if updated_at else None}
 def schema(cur):
     cur.execute('CREATE TABLE IF NOT EXISTS juridica360_inventory (grupo text PRIMARY KEY, contenido bytea NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())')
     cur.execute('CREATE TABLE IF NOT EXISTS juridica360_inventory_audit (id bigserial PRIMARY KEY, grupo text NOT NULL, accion text NOT NULL, anterior bytea NOT NULL, posterior bytea NOT NULL, actor text NOT NULL, fecha timestamptz NOT NULL DEFAULT now())')
@@ -24,8 +24,8 @@ def read_books(url,seeds):
         schema(cur)
         for group,raw in seeds.items():
             decode(raw);cur.execute('INSERT INTO juridica360_inventory(grupo,contenido) VALUES (%s,%s) ON CONFLICT DO NOTHING',(group,raw))
-        cur.execute('SELECT grupo,contenido FROM juridica360_inventory ORDER BY grupo')
-        return [descriptor(g,bytes(r),True) for g,r in cur.fetchall() if g in GROUPS]
+        cur.execute('SELECT grupo,contenido,updated_at FROM juridica360_inventory ORDER BY grupo')
+        return [descriptor(g,bytes(r),True,t) for g,r,t in cur.fetchall() if g in GROUPS]
 class Conflict(Exception):pass
 def apply(rows,body):
     action=body.get('action')
@@ -60,9 +60,10 @@ def change(url,seeds,body,actor):
         if body.get('revision')!=revision(raw):raise Conflict('El listado cambió. Actualice y repita.')
         new=encode(apply(decode(raw),body))
         if len(new)>120000:raise ValueError('Listado supera el límite')
-        cur.execute('UPDATE juridica360_inventory SET contenido=%s,updated_at=now() WHERE grupo=%s',(new,group))
+        cur.execute('UPDATE juridica360_inventory SET contenido=%s,updated_at=now() WHERE grupo=%s RETURNING updated_at',(new,group))
+        updated=cur.fetchone()[0]
         cur.execute('INSERT INTO juridica360_inventory_audit(grupo,accion,anterior,posterior,actor) VALUES (%s,%s,%s,%s,%s)',(group,body['action'],raw,new,actor))
-        return descriptor(group,new,True)
+        return descriptor(group,new,True,updated)
 
 def verify_persistence(url,seeds):
     """Check seeded inventories and exercise SQL transaction in a temporary table."""

@@ -44,3 +44,6 @@ La tabla, ficha normal y PDF solo muestran como radicado una cadena de 23 dígit
 
 ## V5.0 — Inventario editable
 Las fuentes TXT privadas VJ_TXT_PROCESOS y VJ_TXT_LIQUIDACIONES se inicializan en PostgreSQL, sin sobrescribir las ediciones ya guardadas. El portal permite crear, editar y eliminar filas de cada listado mediante API autenticada, control de revisión y auditoría. Los números originales se conservan como texto; consecutivos cero no son radicados exactos y no se fusionan por coincidencia. La edición requiere conexión real PostgreSQL, de lo contrario se deshabilita. Las copias de Drive son respaldo inicial, no sustituyen el inventario editado. La base gratuita vence el 12 de enero de 2027.
+
+## V5.1 — Administración visible y cortes seguros
+PostgreSQL es el inventario activo; una falla de lectura no sustituye sus ediciones por el TXT inicial. Los botones Editar expediente aparecen en las tablas. Estado manual y actuación oficial se muestran por separado. El histórico conserva evidencia previa cuando falla una nueva consulta, y deduplica actuaciones por identificador. La automatización utiliza únicamente inventario vigente y no restituye registros retirados. CPNU no documenta una API pública: no se presupone disponibilidad de automatización HTTP ni se eluden controles. El conector SQL requiere configuración de red autorizada.
