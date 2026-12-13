@@ -27,6 +27,7 @@ jobs:
           python -c 'import json,os,pathlib; pathlib.Path("public/auth-config.json").write_text(json.dumps({"api_url":os.environ.get("VJ_API_URL") or "https://juridica-360-api.onrender.com"}))'
           node --check app.js
           python -m py_compile agente/agent.py servidor/server.py
+          python servidor/test_setup.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -54,13 +54,13 @@ async function credential(response){
 }
 async function initLogin(){
   if(authenticated||loginBusy)return;
-  $('loginretry').disabled=true;$('loginstatus').textContent='Verificando configuración…';
+  $('loginretry').disabled=true;$('authdiagnostic').hidden=true;$('backupLogin').hidden=true;$('googlebutton').replaceChildren();$('loginstatus').textContent='Verificando configuración…';
   try{
-    const cfg=await fetch('auth-config.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('Configuración de acceso no disponible.');return r.json()});
+    const cfg=await fetch('auth-config.json?v=3.2.1',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('Configuración de acceso no disponible.');return r.json()});
     if(!cfg.api_url)throw Error('Falta configurar el servidor privado. No se permite acceso sin validación.');
     const u=new URL(cfg.api_url);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('URL de servidor inválida.');
     authOrigin=u.origin;
-    const resp=await fetch(authOrigin+'/api/auth/config',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+    const resp=await fetch(authOrigin+'/api/auth/config',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)});
     if(!resp.ok)throw Error('Servidor de autenticación pendiente de configuración.');
     const conf=await resp.json();$('backupLogin').hidden=!conf.access_key;
     const oauth=/^[\w.-]+\.apps\.googleusercontent\.com$/.test(conf.client_id||'');
@@ -68,7 +68,8 @@ async function initLogin(){
       if(!googleInitialized){google.accounts.id.initialize({client_id:conf.client_id,callback:credential,auto_select:false,ux_mode:'popup'});googleInitialized=true}
       $('googlebutton').replaceChildren();google.accounts.id.renderButton($('googlebutton'),{type:'standard',theme:'outline',size:'large',text:'signin_with',shape:'rectangular',locale:'es',width:280});
     }
-    if(!conf.access_key&&!(oauth&&googleInitialized))throw Error('El servidor todavía no tiene un método de autenticación activo.');
+    if(!conf.access_key&&!oauth){$('authdiagnostic').hidden=false;throw Error('Servidor conectado. Falta configurar el ID de cliente OAuth de Google.');}
+    if(!conf.access_key&&!googleInitialized)throw Error('Google no está disponible en este navegador. Reintente.');
     $('loginstatus').textContent=conf.access_key?'Ingrese con su correo autorizado y su clave privada del aplicativo.' :'Seleccione su cuenta de Google autorizada.';
   }catch(e){$('loginstatus').textContent=e.message}
   finally{$('loginretry').disabled=false}
