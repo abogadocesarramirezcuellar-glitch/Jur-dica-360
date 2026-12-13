@@ -56,7 +56,7 @@ async function initLogin(){
   if(authenticated||loginBusy)return;
   $('loginretry').disabled=true;$('authdiagnostic').hidden=true;$('backupLogin').hidden=true;$('googlebutton').replaceChildren();$('loginstatus').textContent='Verificando configuración…';
   try{
-    const cfg=await fetch('auth-config.json?v=3.2.1',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('Configuración de acceso no disponible.');return r.json()});
+    const cfg=await fetch('auth-config.json?v=3.2.2',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('Configuración de acceso no disponible.');return r.json()});
     if(!cfg.api_url)throw Error('Falta configurar el servidor privado. No se permite acceso sin validación.');
     const u=new URL(cfg.api_url);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('URL de servidor inválida.');
     authOrigin=u.origin;
@@ -66,7 +66,7 @@ async function initLogin(){
     const oauth=/^[\w.-]+\.apps\.googleusercontent\.com$/.test(conf.client_id||'');
     if(oauth&&window.google?.accounts?.id){
       if(!googleInitialized){google.accounts.id.initialize({client_id:conf.client_id,callback:credential,auto_select:false,ux_mode:'popup'});googleInitialized=true}
-      $('googlebutton').replaceChildren();google.accounts.id.renderButton($('googlebutton'),{type:'standard',theme:'outline',size:'large',text:'signin_with',shape:'rectangular',locale:'es',width:280});
+      $('googlebutton').replaceChildren();google.accounts.id.renderButton($('googlebutton'),{type:'standard',theme:'outline',size:'large',text:'signin_with',shape:'rectangular',locale:'es',width:Math.max(200,Math.min(320,Math.floor($('googlebutton').clientWidth||280))),click_listener:()=>{$('loginstatus').textContent='Seleccione su cuenta en la ventana de Google. Si no abre, permita las ventanas emergentes de este sitio.'}});
     }
     if(!conf.access_key&&!oauth){$('authdiagnostic').hidden=false;throw Error('Servidor conectado. Falta configurar el ID de cliente OAuth de Google.');}
     if(!conf.access_key&&!googleInitialized)throw Error('Google no está disponible en este navegador. Reintente.');
