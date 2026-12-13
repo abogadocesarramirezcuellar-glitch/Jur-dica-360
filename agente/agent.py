@@ -84,14 +84,32 @@ def write_atomic(path,data):
 
 def main(force=False):
     cfg=json.loads((ROOT/'config.json').read_text(encoding='utf-8-sig'))
-    path=Path(cfg['carpeta'])/cfg['archivo'];raw=path.read_bytes();fingerprint=hashlib.sha256(raw).hexdigest()
+    specs=cfg.get('archivos') or [{'listado':'procesos','archivo':cfg['archivo'],'hoja':cfg.get('hoja','')}]
+    books=[]
+    for spec in specs:
+        group=spec['listado']
+        if group not in ('procesos','liquidaciones') or any(b[0]==group for b in books):raise ValueError('Fuente inválida o repetida')
+        path=Path(spec.get('carpeta',cfg['carpeta']))/spec['archivo'];raw=path.read_bytes()
+        books.append((group,path,raw,hashlib.sha256(raw).hexdigest(),spec.get('hoja','')))
+    fingerprint=hashlib.sha256(json.dumps([(g,h) for g,p,r,h,s in books]).encode()).hexdigest()
     state_path=ROOT/'estado.privado.json';old=json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
     now=dt.datetime.now(TZ);today=now.date().isoformat()
     due=force or (now.weekday() in (0,2,4) and now.hour>=8 and old.get('ultimo_intento')!=today)
     changed=fingerprint!=old.get('huella')
     if not (due or changed or old.get('pendiente')):return
-    current,invalid,duplicates=read_inventory(raw,cfg.get('hoja',''))
-    if hashlib.sha256(path.read_bytes()).hexdigest()!=fingerprint:raise RuntimeError('Excel cambió durante lectura; reintentar')
+    current={};invalid=duplicates=0;fuentes={}
+    for group,path,raw,digest,sheet in books:
+        records,bad,dup=read_inventory(raw,sheet);invalid+=bad;duplicates+=dup
+        fuentes[group]={'archivo':path.name,'total':len(records),'invalidas':bad,'duplicadas':dup,'corte':now.isoformat()}
+        for radicado,item in records.items():
+            for ficha in item['fichas']:ficha['listado']=group
+            item['listados']=[group]
+            if radicado not in current:current[radicado]=item;continue
+            prior=current[radicado];prior['listados'].append(group);prior['fichas'].extend(item['fichas'])
+            if item.get('cliente_conflicto') or prior.get('cliente_conflicto') or (item['cliente'] and prior['cliente'] and norm(item['cliente'])!=norm(prior['cliente'])):prior['cliente']='';prior['cliente_conflicto']=True
+            elif not prior['cliente']:prior['cliente']=item['cliente']
+            if not prior['despacho']:prior['despacho']=item['despacho']
+    if any(hashlib.sha256(p.read_bytes()).hexdigest()!=h for g,p,r,h,s in books):raise RuntimeError('Excel cambió durante lectura; reintentar')
     prev={c['radicado']:c for c in old.get('cases',[])};known=old.get('known',{});history=old.get('historial',[])
     rows=[];news=0;blocked=False
     with requests.Session() as session:
@@ -113,9 +131,9 @@ def main(force=False):
                     time.sleep(2)
             rows.append(row)
     if due:history=(history+[{'fecha':today,'total':len(rows),'parciales':sum(c['verificacion']=='Parcial' for c in rows),'novedades':news}])[-366:]
-    result={'corte':now.isoformat(),'cases':rows,'historial':history,'inventario':{'altas':len(set(current)-set(prev)),'bajas':len(set(prev)-set(current)),'invalidas':invalid,'duplicadas':duplicates},'ultima_consulta':today if due else old.get('ultimo_intento'),'novedades':news if due else old.get('novedades')}
+    result={'corte':now.isoformat(),'cases':rows,'fuentes':fuentes,'historial':history,'inventario':{'altas':len(set(current)-set(prev)),'bajas':len(set(prev)-set(current)),'invalidas':invalid,'duplicadas':duplicates},'ultima_consulta':today if due else old.get('ultimo_intento'),'novedades':news if due else old.get('novedades')}
     if old.get('pendiente') and not (due or changed):
-        result={k:old[k] for k in ('corte','cases','historial','inventario','ultima_consulta','novedades')}
+        result={k:old[k] for k in ('corte','cases','fuentes','historial','inventario','ultima_consulta','novedades')}
     state={**result,'huella':fingerprint,'known':known,'ultimo_intento':today if due else old.get('ultimo_intento'),'pendiente':True}
     write_atomic(state_path,state)
     server=cfg['servidor'].rstrip('/')

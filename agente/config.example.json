@@ -1,7 +1,17 @@
 {
   "carpeta": "C:/RUTA/PRIVADA",
-  "archivo": "LISTADO DE PROCESOS JUDICIALES.xlsx",
-  "hoja": "",
-  "servidor": "https://SERVIDOR-PRIVADO",
+  "archivos": [
+    {
+      "listado": "procesos",
+      "archivo": "LISTADO DE PROCESOS.xlsx",
+      "hoja": ""
+    },
+    {
+      "listado": "liquidaciones",
+      "archivo": "LISTADO DE LIQUIDACIONES PATRIMONIALES.xlsx",
+      "hoja": ""
+    }
+  ],
+  "servidor": "https://juridica-360-api.onrender.com",
   "token_escritura": "CONFIGURAR_TOKEN_PRIVADO"
 }
