@@ -1,10 +1,1 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const js=fs.readFileSync('app.js','utf8');
-const ctx={source:'',rows:()=>[]};vm.createContext(ctx);
-vm.runInContext(js.slice(js.indexOf('const normalize='),js.indexOf('function parseCSV(')),ctx);
-const a='00000000000020260000100',b='00000000000020260000200';
-const d=ctx.inventory([[['Radicado','Cliente','Juzgado','Observación'],[a,'Cliente A','Despacho A','Nota'],[a,'Cliente A','Despacho A','Otra nota'],[b,'Cliente B','Despacho B',''],['[NUM]4e22','Cliente C','',''] ]]);
-assert.equal(d.cases.length,2);assert.equal(d.cases[0].cliente,'Cliente A');assert.equal(d.cases[0].fichas.length,2);assert.equal(d.inventario.invalidas,1);assert.equal(d.revision_importacion[0].campos[1].valor,'Cliente C');
-assert.equal(d.cases[0].fichas[0].campos[3].valor,'Nota');
-assert.equal(ctx.inventory([[['Radicado','Cliente'],['','Cliente X']]]).cases.length,0);
-console.log('PASS: clientes, columnas, duplicados y revisión de radicados inválidos');
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');const js=fs.readFileSync('app.js','utf8');const ctx={};vm.createContext(ctx);vm.runInContext(js.slice(js.indexOf('const normalize='),js.indexOf('function parseCSV(')),ctx);const d=ctx.inventory([[['ITEM','PROCESO','JUZGADO','DEMANDANTE','DEMANDADO','RADICADO','ESTADO A LA FECHA'],['[NUM]1','Ejecutivo','Juzgado','A','B','[NUM]4.10014E+22'],['','','','','C'],['[NUM]2','Liquidación','Juzgado','D','E'],['','','','','','41001418900720250126300'],['[NUM]3']]]);assert.equal(d.cases.length,2);assert.equal(d.cases[0].demandado,'B / C');assert.equal(d.cases[0].radicado,'');assert.equal(d.cases[1].radicado,'41001418900720250126300');assert.equal(d.inventario.invalidas,1);console.log('PASS: grouped items, continuation rows, placeholder and precision');
