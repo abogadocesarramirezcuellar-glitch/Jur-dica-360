@@ -28,6 +28,7 @@ jobs:
           node --check app.js
           node tests/dashboard.cjs
           node tests/inventory.cjs
+          node tests/recovery.cjs
           python -m py_compile agente/agent.py servidor/server.py
           python servidor/test_setup.py
       - uses: actions/configure-pages@v5
