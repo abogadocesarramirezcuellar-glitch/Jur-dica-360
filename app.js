@@ -207,7 +207,7 @@ async function initLogin(){
   if(authenticated||loginBusy)return;
   $('loginretry').disabled=true;$('authdiagnostic').hidden=true;$('backupLogin').hidden=true;$('googlebutton').replaceChildren();$('loginstatus').textContent='Verificando configuración…';
   try{
-    const cfg=await fetch('auth-config.json?v=5.1.0',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('Configuración de acceso no disponible.');return r.json()});
+    const cfg=await fetch('auth-config.json?v=5.2.0',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('Configuración de acceso no disponible.');return r.json()});
     if(!cfg.api_url)throw Error('Falta configurar el servidor privado. No se permite acceso sin validación.');
     const u=new URL(cfg.api_url);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('URL de servidor inválida.');
     authOrigin=u.origin;

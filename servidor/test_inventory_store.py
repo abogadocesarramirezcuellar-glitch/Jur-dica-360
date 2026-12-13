@@ -11,3 +11,10 @@ assert revision(raw)!=revision(encode([HEAD,v]))
 print('PASS: literal TSV, CRUD validation, deletion confirmation')
 
 assert apply([HEAD,r,r[:]],{'action':'delete_group','rows':[2,3],'confirm':True})==[HEAD]
+
+from inventory_store import validate_replacement
+assert validate_replacement(encode([HEAD,v]))==1
+for bad in ([HEAD,r],[HEAD,v,v],[HEAD]):
+    try:validate_replacement(encode(bad));raise AssertionError('invalid replacement accepted')
+    except ValueError:pass
+print('PASS: Word migration rejects incomplete and duplicate identifiers')

@@ -47,3 +47,6 @@ Las fuentes TXT privadas VJ_TXT_PROCESOS y VJ_TXT_LIQUIDACIONES se inicializan e
 
 ## V5.1 — Administración visible y cortes seguros
 PostgreSQL es el inventario activo; una falla de lectura no sustituye sus ediciones por el TXT inicial. Los botones Editar expediente aparecen en las tablas. Estado manual y actuación oficial se muestran por separado. El histórico conserva evidencia previa cuando falla una nueva consulta, y deduplica actuaciones por identificador. La automatización utiliza únicamente inventario vigente y no restituye registros retirados. CPNU no documenta una API pública: no se presupone disponibilidad de automatización HTTP ni se eluden controles. El conector SQL requiere configuración de red autorizada.
+
+## V5.2 — Revisión Word del inventario general
+La versión corregida del Word se transcribe a TSV privado sin conversión numérica. La migración única requiere VJ_WORD_PROCESOS y VJ_WORD_PREVIOUS_SHA; sustituye solamente procesos si la revisión anterior coincide, guarda ambas versiones en auditoría y no vuelve a ejecutarse sobre ediciones posteriores. El listado de liquidaciones se mantiene intacto. Los números de Word se validan estructuralmente, no equivalen a verificación oficial CPNU.

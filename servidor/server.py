@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from contextlib import contextmanager
 from pgstore import load_snapshot,probe,validated_cut
 import base64
-from inventory_store import read_books,change,Conflict,descriptor,verify_persistence
+from inventory_store import read_books,change,Conflict,descriptor,verify_persistence,migrate_word
 PG_URL=os.getenv('VJ_DATABASE_URL','')
 WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
 CLIENT_ID=os.getenv('VJ_GOOGLE_CLIENT_ID','').strip();ALLOWED=os.getenv('VJ_ALLOWED_EMAIL','').strip().lower()
@@ -176,6 +176,12 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(200,{'authenticated':True,'email':ALLOWED,'expires_in':3600,'session':issue_session()})
 if __name__=='__main__':
     if PG_URL:
+        word=os.getenv('VJ_WORD_PROCESOS','');expected=os.getenv('VJ_WORD_PREVIOUS_SHA','')
+        if word and re.fullmatch(r'[0-9a-f]{64}',expected):
+            try:
+                outcome,count=migrate_word(PG_URL,text_seeds(),base64.b64decode(word,validate=True),expected,ALLOWED)
+                print('J360_WORD_IMPORT='+outcome+';RECORDS='+str(count),flush=True)
+            except Exception:print('J360_WORD_IMPORT=FAIL',flush=True)
         try:load_snapshot(PG_URL,os.getenv('VJ_CUT_JSON',''))
         except Exception:pass
         try:

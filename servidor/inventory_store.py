@@ -84,3 +84,33 @@ def verify_persistence(url,seeds):
         cur.execute('DELETE FROM j360_crud_smoke WHERE id=%s',('test',))
         cur.execute('SELECT count(*) FROM j360_crud_smoke')
         return cur.fetchone()[0]==0
+
+
+def validate_replacement(raw):
+    rows=decode(raw)
+    seen=set()
+    if len(rows)<2:raise ValueError('Word vacío')
+    for row in rows[1:]:
+        rad=row[5]
+        if not all(row[i].strip() for i in (0,1,2,3,5)) or not re.fullmatch(r'[0-9]{23}',rad) or rad[16:21]=='00000' or not '1900'<=rad[12:16]<=str(datetime.date.today().year) or rad in seen:
+            raise ValueError('Inventario Word inválido')
+        seen.add(rad)
+    return len(seen)
+
+def migrate_word(url,seeds,raw,expected,actor):
+    """One-time explicit replacement of the general inventory, with original bytes audited.
+    A changed baseline is never silently overwritten. Liquidaciones remain untouched."""
+    count=validate_replacement(raw)
+    key='word_revision:'+revision(raw)
+    with connect(url) as con,con.cursor() as cur:
+        schema(cur)
+        cur.execute('INSERT INTO juridica360_inventory(grupo,contenido) VALUES (%s,%s) ON CONFLICT DO NOTHING',('procesos',seeds['procesos']))
+        cur.execute('SELECT contenido FROM juridica360_inventory WHERE grupo=%s FOR UPDATE',('procesos',))
+        old=bytes(cur.fetchone()[0])
+        cur.execute('SELECT 1 FROM juridica360_inventory_audit WHERE grupo=%s AND accion=%s LIMIT 1',('procesos',key))
+        if cur.fetchone():return 'ALREADY_APPLIED',count
+        if revision(old)!=expected:
+            return 'BASELINE_CHANGED',count
+        cur.execute('UPDATE juridica360_inventory SET contenido=%s,updated_at=now() WHERE grupo=%s',(raw,'procesos'))
+        cur.execute('INSERT INTO juridica360_inventory_audit(grupo,accion,anterior,posterior,actor) VALUES (%s,%s,%s,%s,%s)',('procesos',key,old,raw,actor))
+        return 'APPLIED',count
