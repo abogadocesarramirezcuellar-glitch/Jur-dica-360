@@ -35,3 +35,6 @@ El módulo pgstore.py registra de manera idempotente los cortes privados autoriz
 
 ## V4.7 importación revisada
 Las fichas repetidas de un mismo ITEM consecutivo se agrupan únicamente cuando coinciden número original, despacho, clase y al menos una parte. Las coincidencias exactas de radicado de 23 dígitos conservan las partes y fichas de todas las filas; los despachos divergentes se señalan. Un número Excel redondeado se muestra como valor original, sin usarlo como identificador judicial exacto. Se separa identificación del radicado de verificación de actuaciones. Las fuentes maestras conservan sus IDs privados en Drive.
+
+## V4.9 estados separados
+Un registro con número en el archivo pertenece al inventario independientemente de la calidad del identificador. Se contabiliza como radicado registrado; la aptitud para búsqueda exacta y la evidencia judicial son métricas independientes. La revisión técnica conserva el valor original sin modificarlo. No se otorga verificación oficial por la sola existencia de un número en Excel.
