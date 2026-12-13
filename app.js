@@ -20,7 +20,7 @@ function renderRows(){let q=$('query').value.trim().toLowerCase(),f=$('filter').
 function setData(d,src){data=d;source=src;$('cut').textContent='Corte: '+d.corte+' · '+(src==='api'?'Servidor privado':'Excel local, sin verificación judicial');render()}
 function stopWatch(){clearInterval(watchTimer);watchTimer=null;handle=null;fileStamp=''}
 function disconnect(){epoch++;clearInterval(timer);timer=null;stopWatch();api='';token='';data=null;source='';if($('detail').open)$('detail').close();$('detailbody').replaceChildren();$('cut').textContent='Sin corte sincronizado';$('health').textContent='● Sin conexión';$('health').className='pill';$('status').textContent='Sesión desconectada';$('statusdetail').textContent='Datos retirados de la sesión.';$('banner').classList.remove('ok');$('localstatus').textContent='';render()}
-async function refresh(){let e=epoch;if(!authenticated)return;if(!api||!token){if(handle)await watchRead();else status('Sin conexión autónoma','Configure la API privada o abra su Excel local.');return}try{let r=await fetch(api+'/api/snapshot',{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});if(r.status===401||r.status===403){if(e===epoch)logout('Su sesión terminó o ya no está autorizada. Inicie sesión nuevamente.');return}if(!r.ok)throw Error('HTTP '+r.status);let d=await r.json();if(e!==epoch)return;if(!d.corte){status('Servidor conectado','No existe un corte todavía.');return}if(!Array.isArray(d.cases)||!d.cases.length||d.cases.some(x=>!x||typeof x.radicado!=='string'||!/^\d{23}$/.test(x.radicado)))throw Error('Corte inválido');setData(d,'api');status('Sincronización confirmada','Último intento judicial: '+(d.ultima_consulta??'N/D')+' · '+d.cases.length+' expedientes.','good')}catch(err){if(e===epoch)status('No se verificó la sincronización',err.message+'. Se conserva el último corte de esta sesión, si existe.')}}
+async function refresh(){let e=epoch;if(!authenticated)return;if(!api||!token){if(handle)await watchRead();else status('Sin conexión autónoma','Configure la API privada o abra su Excel local.');return}try{let r=await fetch(api+'/api/snapshot',{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});if(r.status===401||r.status===403){if(e===epoch)logout('Su sesión terminó o ya no está autorizada. Inicie sesión nuevamente.');return}if(!r.ok)throw Error('HTTP '+r.status);let d=await r.json();if(e!==epoch)return;if(!d.corte){status('Sesión privada activa',d.storage_pending?'El almacenamiento persistente y el agente Excel aún no están configurados. Puede abrir el Excel local desde Integraciones.':'No existe un corte todavía.');return}if(!Array.isArray(d.cases)||!d.cases.length||d.cases.some(x=>!x||typeof x.radicado!=='string'||!/^\d{23}$/.test(x.radicado)))throw Error('Corte inválido');setData(d,'api');status('Sincronización confirmada','Último intento judicial: '+(d.ultima_consulta??'N/D')+' · '+d.cases.length+' expedientes.','good')}catch(err){if(e===epoch)status('No se verificó la sincronización',err.message+'. Se conserva el último corte de esta sesión, si existe.')}}
 $('connect').onclick=()=>{if(!authenticated||!token)return;epoch++;clearInterval(timer);stopWatch();data=null;source='';api=authOrigin;render();refresh();timer=setInterval(refresh,60000);go('inicio')};
 const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function inventory(sheets){let seen=new Map(),invalidas=0,duplicadas=0,found=0;for(const sheet of sheets){let idx=sheet.findIndex((row,i)=>i<50&&row.some(c=>/radicad|radicacion/.test(normalize(c))));if(idx<0)continue;let header=sheet[idx].map(normalize),cols=header.map((v,i)=>/radicad|radicacion/.test(v)?i:-1).filter(i=>i>=0);if(cols.length!==1)throw Error('Columnas de radicación ambiguas');found++;let j=header.findIndex(x=>['juzgado','despacho','despacho judicial'].includes(x));for(const row of sheet.slice(idx+1)){if(!row.some(c=>String(c??'').trim()))continue;let rad=String(row[cols[0]]??'').replace(/[\s-]/g,'');if(!/^\d{23}$/.test(rad)||+rad.slice(12,16)<1900||+rad.slice(12,16)>new Date().getFullYear()){invalidas++;continue}if(seen.has(rad)){duplicadas++;continue}seen.set(rad,{radicado:rad,despacho:j>=0?String(row[j]??''):'',verificacion:'No verificado',gestion:'Pendiente de consulta oficial'})}}if(!found||!seen.size)throw Error('No se encontró una columna de radicado con valores de 23 dígitos válidos como texto. No se reemplaza el corte.');let prev=new Set(source==='local'?rows().map(x=>x.radicado):[]);return {cases:[...seen.values()],corte:new Date().toLocaleString('es-CO',{timeZone:'America/Bogota'}),inventario:{altas:source==='local'?[...seen.keys()].filter(x=>!prev.has(x)).length:null,bajas:source==='local'?[...prev].filter(x=>!seen.has(x)).length:null,invalidas,duplicadas}}}
@@ -36,7 +36,7 @@ function csv(){if(!data)return;let esc=s=>'"'+String(s??'').replace(/^[=+\-@\t\r
 function days(){const now=new Date(),parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(now),get=t=>+parts.find(p=>p.type===t).value;let d=new Date(Date.UTC(get('year'),get('month')-1,get('day'))),count=0;for(let i=0;i<12&&count<3;i++){if([1,3,5].includes(d.getUTCDay())&&(i||get('hour')<8)){let el=node('div',undefined,'day');el.append(node('small',['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB'][d.getUTCDay()]),node('b',d.getUTCDate()),node('small',new Intl.DateTimeFormat('es-CO',{timeZone:'UTC',month:'short'}).format(d)));$('days').append(el);count++}d.setUTCDate(d.getUTCDate()+1)}}
 $('setup').onclick=()=>go('conexion');$('refresh').onclick=refresh;$('disconnect').onclick=()=>{if(!authenticated)return;epoch++;clearInterval(timer);timer=null;stopWatch();api='';data=null;source='';if($('detail').open)$('detail').close();$('detailbody').replaceChildren();$('cut').textContent='Modo Excel local';status('Modo Excel local','Seleccione su archivo. No se realiza consulta judicial en este modo.');render();go('conexion')};$('close').onclick=()=>$('detail').close();$('pdf').onclick=$('report').onclick=()=>window.print();$('csv').onclick=$('export').onclick=csv;$('query').oninput=$('filter').onchange=$('sort').onchange=renderRows;days();render();
 function logout(message='Sesión cerrada. Inicie sesión con su cuenta autorizada.'){
-  authenticated=false;authEpoch++;clearTimeout(loginTimer);loginTimer=null;disconnect();$('identity').textContent='';document.body.classList.add('locked');$('login').hidden=false;$('loginstatus').textContent=message;
+  authenticated=false;authEpoch++;$('accessCode').value='';clearTimeout(loginTimer);loginTimer=null;disconnect();$('identity').textContent='';document.body.classList.add('locked');$('login').hidden=false;$('loginstatus').textContent=message;
   try{window.google?.accounts?.id?.disableAutoSelect()}catch{}
 }
 async function credential(response){
@@ -48,7 +48,7 @@ async function credential(response){
     if(!r.ok)throw Error(r.status===401||r.status===403?'Esta cuenta no está autorizada o la sesión no es válida.':'No se pudo verificar la identidad.');
     const me=await r.json();
     if(!me.authenticated||typeof me.email!=='string'||!Number.isFinite(me.expires_in)||me.expires_in<=0)throw Error('Respuesta de autenticación inválida.');
-    token=response.credential;api=authOrigin;authenticated=true;$('identity').textContent=me.email;$('login').hidden=true;document.body.classList.remove('locked');loginTimer=setTimeout(()=>logout('La sesión caducó. Vuelva a iniciar sesión.'),Math.min(me.expires_in,3600)*1000);go('inicio');refresh();timer=setInterval(refresh,60000);
+    openSession(response.credential,me);
   }catch(e){if(attempt===authEpoch)$('loginstatus').textContent=e.message}
   finally{loginBusy=false}
 }
@@ -57,17 +57,37 @@ async function initLogin(){
   $('loginretry').disabled=true;$('loginstatus').textContent='Verificando configuración…';
   try{
     const cfg=await fetch('auth-config.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error('Configuración de acceso no disponible.');return r.json()});
-    if(!cfg.api_url)throw Error('Acceso Google pendiente de activar: falta configurar el servidor privado. No se permite acceso sin validación.');
+    if(!cfg.api_url)throw Error('Falta configurar el servidor privado. No se permite acceso sin validación.');
     const u=new URL(cfg.api_url);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('URL de servidor inválida.');
     authOrigin=u.origin;
     const resp=await fetch(authOrigin+'/api/auth/config',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
     if(!resp.ok)throw Error('Servidor de autenticación pendiente de configuración.');
-    const conf=await resp.json();if(!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(conf.client_id||''))throw Error('Cliente OAuth de Google no configurado.');
-    if(!window.google?.accounts?.id)throw Error('Google no está disponible en este navegador. Reintente.');
-    if(!googleInitialized){google.accounts.id.initialize({client_id:conf.client_id,callback:credential,auto_select:false,ux_mode:'popup'});googleInitialized=true}
-    $('googlebutton').replaceChildren();google.accounts.id.renderButton($('googlebutton'),{type:'standard',theme:'outline',size:'large',text:'signin_with',shape:'rectangular',locale:'es',width:280});
-    $('loginstatus').textContent='Seleccione su cuenta de Google autorizada.';
+    const conf=await resp.json();$('backupLogin').hidden=!conf.access_key;
+    const oauth=/^[\w.-]+\.apps\.googleusercontent\.com$/.test(conf.client_id||'');
+    if(oauth&&window.google?.accounts?.id){
+      if(!googleInitialized){google.accounts.id.initialize({client_id:conf.client_id,callback:credential,auto_select:false,ux_mode:'popup'});googleInitialized=true}
+      $('googlebutton').replaceChildren();google.accounts.id.renderButton($('googlebutton'),{type:'standard',theme:'outline',size:'large',text:'signin_with',shape:'rectangular',locale:'es',width:280});
+    }
+    if(!conf.access_key&&!(oauth&&googleInitialized))throw Error('El servidor todavía no tiene un método de autenticación activo.');
+    $('loginstatus').textContent=conf.access_key?'Ingrese con su correo autorizado y su clave privada del aplicativo.' :'Seleccione su cuenta de Google autorizada.';
   }catch(e){$('loginstatus').textContent=e.message}
   finally{$('loginretry').disabled=false}
 }
-$('logout').onclick=()=>logout();$('loginretry').onclick=initLogin;initLogin();
+function openSession(credential,me){
+  token=credential;api=authOrigin;authenticated=true;$('identity').textContent=me.email;$('accessCode').value='';$('login').hidden=true;document.body.classList.remove('locked');loginTimer=setTimeout(()=>logout('La sesión caducó. Vuelva a iniciar sesión.'),Math.min(me.expires_in,3600)*1000);go('inicio');refresh();timer=setInterval(refresh,60000);
+}
+async function accessLogin(){
+  if(loginBusy||authenticated||!authOrigin)return;
+  const email=$('accessEmail').value.trim(),code=$('accessCode').value.trim();
+  if(!email||!code){$('loginstatus').textContent='Ingrese correo y clave privada.';return}
+  loginBusy=true;const attempt=++authEpoch;$('accessLogin').disabled=true;$('loginstatus').textContent='Validando acceso privado…';
+  try{
+    const r=await fetch(authOrigin+'/api/auth/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
+    if(attempt!==authEpoch)return;
+    if(!r.ok)throw Error(r.status===401?'Correo o clave de acceso no válidos.':r.status===429?'Demasiados intentos. Reintente en unos minutos.':'No se pudo validar el acceso.');
+    const me=await r.json();if(!me.authenticated||typeof me.session!=='string'||typeof me.email!=='string'||!Number.isFinite(me.expires_in)||me.expires_in<=0)throw Error('Respuesta de autenticación inválida.');
+    openSession(me.session,me);
+  }catch(e){if(attempt===authEpoch)$('loginstatus').textContent=e.message}
+  finally{loginBusy=false;$('accessLogin').disabled=false;$('accessCode').value=''}
+}
+$('accessLogin').onclick=accessLogin;$('accessCode').onkeydown=e=>{if(e.key==='Enter')accessLogin()};$('logout').onclick=()=>logout();$('loginretry').onclick=initLogin;initLogin();

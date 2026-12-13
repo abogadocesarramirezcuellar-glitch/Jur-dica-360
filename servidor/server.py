@@ -1,5 +1,5 @@
 """API privada. Requiere HTTPS en proxy y volumen persistente."""
-import hmac,json,os,sqlite3,re,datetime,time
+import hmac,json,os,sqlite3,re,datetime,time,hashlib,secrets,threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -7,7 +7,25 @@ from contextlib import contextmanager
 WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
 CLIENT_ID=os.getenv('VJ_GOOGLE_CLIENT_ID','').strip();ALLOWED=os.getenv('VJ_ALLOWED_EMAIL','').strip().lower()
 READY=len(WRITE)>=32 and ORIGIN.startswith('https://') and bool(DB)
-AUTH_READY=READY and bool(re.fullmatch(r'[\w.-]+\.apps\.googleusercontent\.com',CLIENT_ID)) and bool(re.fullmatch(r'[^@\s]+@gmail\.com',ALLOWED))
+AUTH_BASE=ORIGIN.startswith('https://') and bool(re.fullmatch(r'[^@\s]+@gmail\.com',ALLOWED))
+AUTH_READY=AUTH_BASE and bool(re.fullmatch(r'[\w.-]+\.apps\.googleusercontent\.com',CLIENT_ID))
+KEY_HASH=os.getenv('VJ_ACCESS_SHA256','').strip()
+SESSION_SECRET=os.getenv('VJ_SESSION_SECRET','').strip()
+KEY_READY=AUTH_BASE and bool(re.fullmatch(r'[0-9a-f]{64}',KEY_HASH)) and len(SESSION_SECRET)>=64
+ATTEMPTS=[];ATTEMPT_LOCK=threading.Lock()
+def issue_session():
+    exp=int(time.time())+3600
+    payload=f'{exp}.{secrets.token_hex(16)}'
+    sig=hmac.new(SESSION_SECRET.encode(),(ALLOWED+'.'+payload).encode(),hashlib.sha256).hexdigest()
+    return 'vj1.'+payload+'.'+sig
+def verify_session(token):
+    if not KEY_READY or not re.fullmatch(r'vj1\.\d{1,12}\.[0-9a-f]{32}\.[0-9a-f]{64}',token):return None
+    _,exp,nonce,sig=token.split('.')
+    ttl=int(exp)-int(time.time())
+    expected=hmac.new(SESSION_SECRET.encode(),(ALLOWED+'.'+exp+'.'+nonce).encode(),hashlib.sha256).hexdigest()
+    if ttl<=0 or ttl>3600 or not hmac.compare_digest(sig,expected):return None
+    return {'authenticated':True,'email':ALLOWED,'expires_in':ttl}
+
 @contextmanager
 def db():
     con=sqlite3.connect(DB,timeout=30)
@@ -21,14 +39,16 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self,status,data):
         b=json.dumps(data,ensure_ascii=False).encode('utf-8');self.send_response(status)
         for k,v in {'Content-Type':'application/json; charset=utf-8','Content-Length':str(len(b)),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin','Referrer-Policy':'no-referrer'}.items():self.send_header(k,v)
-        if READY and self.headers.get('Origin')==ORIGIN:
-            self.send_header('Access-Control-Allow-Origin',ORIGIN);self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type');self.send_header('Access-Control-Allow-Methods','GET, OPTIONS')
+        if AUTH_BASE and self.headers.get('Origin')==ORIGIN:
+            self.send_header('Access-Control-Allow-Origin',ORIGIN);self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type');self.send_header('Access-Control-Allow-Methods','GET, POST, OPTIONS')
         self.end_headers();self.wfile.write(b)
     def authorized(self,token):return READY and hmac.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token).encode())
     def google_identity(self):
-        if not AUTH_READY or self.headers.get('Origin')!=ORIGIN:return None
+        if not AUTH_BASE or self.headers.get('Origin')!=ORIGIN:return None
         header=self.headers.get('Authorization','')
         if not header.startswith('Bearer ') or not 1<=len(header[7:])<=8192:return None
+        if header[7:].startswith('vj1.'):return verify_session(header[7:])
+        if not AUTH_READY:return None
         try:
             from google.oauth2 import id_token
             from google.auth.transport import requests
@@ -40,20 +60,22 @@ class Handler(BaseHTTPRequestHandler):
             if ttl<=0:return None
             return {'authenticated':True,'email':email,'expires_in':ttl}
         except Exception:return None
-    def do_OPTIONS(self):self.reply(200 if READY and self.headers.get('Origin')==ORIGIN else 403,{})
+    def do_OPTIONS(self):self.reply(200 if AUTH_BASE and self.headers.get('Origin')==ORIGIN else 403,{})
     def do_GET(self):
         path=urlsplit(self.path).path
-        if path=='/health':return self.reply(200 if AUTH_READY else 503,{'status':'configured' if AUTH_READY else 'setup'})
+        if path=='/health':return self.reply(200,{'status':'available','auth':AUTH_READY or KEY_READY,'storage':READY})
         if path=='/api/auth/config':
-            if not AUTH_READY or self.headers.get('Origin')!=ORIGIN:return self.reply(503,{'error':'auth not configured'})
-            return self.reply(200,{'client_id':CLIENT_ID})
+            if not AUTH_BASE or self.headers.get('Origin')!=ORIGIN:return self.reply(503,{'error':'auth not configured'})
+            return self.reply(200,{'client_id':CLIENT_ID if AUTH_READY else '', 'access_key':KEY_READY})
         if path not in ('/api/auth/me','/api/snapshot'):return self.reply(404,{'error':'not found'})
         identity=self.google_identity()
         if not identity:return self.reply(401,{'error':'unauthorized'})
         if path=='/api/auth/me':return self.reply(200,identity)
+        if not READY:return self.reply(200,{'cases':[],'corte':None,'storage_pending':True})
         with db() as c:row=c.execute('SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1').fetchone()
         self.reply(200,json.loads(row[0]) if row else {'cases':[],'corte':None})
     def do_POST(self):
+        if urlsplit(self.path).path=='/api/auth/access':return self.access_login()
         if urlsplit(self.path).path!='/api/snapshot':return self.reply(404,{'error':'not found'})
         if not self.authorized(WRITE):return self.reply(401,{'error':'unauthorized'})
         try:
@@ -75,6 +97,25 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute('INSERT OR IGNORE INTO snapshots(corte,payload) VALUES(?,?)',(cut,payload))
             self.reply(200,{'accepted':len(rows),'corte':cut})
         except (ValueError,TypeError,KeyError,AttributeError,TimeoutError):self.reply(400,{'error':'invalid snapshot'})
+    def access_login(self):
+        if not KEY_READY or self.headers.get('Origin')!=ORIGIN:return self.reply(403,{'error':'auth unavailable'})
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=2048:return self.reply(400,{'error':'invalid request'})
+            self.connection.settimeout(10)
+            data=json.loads(self.rfile.read(n))
+            email=data['email'];code=data['code']
+            if not isinstance(email,str) or not isinstance(code,str) or len(email)>254 or len(code)>128:raise ValueError()
+        except (ValueError,TypeError,KeyError,TimeoutError):return self.reply(400,{'error':'invalid request'})
+        now=time.monotonic()
+        with ATTEMPT_LOCK:
+            ATTEMPTS[:]=[t for t in ATTEMPTS if now-t<300]
+            if len(ATTEMPTS)>=30:return self.reply(429,{'error':'try later'})
+            ATTEMPTS.append(now)
+        code_ok=hmac.compare_digest(hashlib.sha256(code.encode()).hexdigest(),KEY_HASH)
+        email_ok=hmac.compare_digest(email.strip().lower().encode(),ALLOWED.encode())
+        if not (code_ok and email_ok):return self.reply(401,{'error':'unauthorized'})
+        return self.reply(200,{'authenticated':True,'email':ALLOWED,'expires_in':3600,'session':issue_session()})
 if __name__=='__main__':
     if READY:
         Path(DB).parent.mkdir(parents=True,exist_ok=True)
