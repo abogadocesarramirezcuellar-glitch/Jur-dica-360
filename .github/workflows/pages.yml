@@ -36,6 +36,7 @@ jobs:
           python -m py_compile agente/agent.py servidor/server.py
           python servidor/test_setup.py
           python servidor/test_pgstore.py
+          python servidor/test_inventory_store.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

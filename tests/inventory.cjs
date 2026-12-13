@@ -4,3 +4,5 @@ assert.equal(revised.cases.length,3);assert.equal(revised.cases[0].demandado,'B 
 console.log('PASS: repeated items, original number preservation, no invented precision');
 
 const raw='41001418900720250126300';assert.equal(ctx.inspectRadicado(raw).exact,raw);assert.equal(ctx.inspectRadicado('\u00a0'+raw).original,'\u00a0'+raw);assert.equal(ctx.inspectRadicado('\u00a0'+raw).exact,raw);assert.equal(ctx.inspectRadicado('[NUM]4.1001400300620101E+22').original,'4.1001400300620101E+22');assert.equal(ctx.inspectRadicado('[NUM]'+raw).exact,'');assert.equal(ctx.inspectRadicado(Number(raw)).exact,'');assert.equal(ctx.inspectRadicado('4.10014E+22').exact,'');console.log('PASS: exact text, NBSP, no exponent expansion or floating point');
+
+assert.equal(ctx.inspectRadicado('41001400300620100000000').exact,'');assert.equal(ctx.inspectRadicado('41001400300620100000000').original,'41001400300620100000000');

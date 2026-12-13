@@ -1,0 +1,11 @@
+from inventory_store import decode,encode,apply,HEAD,revision
+r=['1','Ejecutivo','Juzgado','A','B','41001400300620100000000','']
+raw=encode([HEAD,r]);assert decode(raw)==[HEAD,r]
+assert apply(decode(raw),{'action':'edit','row':2,'values':r})[1]==r
+try:apply(decode(raw),{'action':'create','values':r});raise AssertionError('accepted zero consecutive')
+except ValueError:pass
+v=r[:];v[5]='41001418900720250126300'
+assert apply(decode(raw),{'action':'create','values':v})[-1]==v
+assert apply(decode(raw),{'action':'delete','row':2,'confirm':True})==[HEAD]
+assert revision(raw)!=revision(encode([HEAD,v]))
+print('PASS: literal TSV, CRUD validation, deletion confirmation')

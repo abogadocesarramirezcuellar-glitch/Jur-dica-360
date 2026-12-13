@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from contextlib import contextmanager
 from pgstore import load_snapshot,probe,validated_cut
+import base64
+from inventory_store import read_books,change,Conflict,descriptor
 PG_URL=os.getenv('VJ_DATABASE_URL','')
 WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
 CLIENT_ID=os.getenv('VJ_GOOGLE_CLIENT_ID','').strip();ALLOWED=os.getenv('VJ_ALLOWED_EMAIL','').strip().lower()
@@ -15,7 +17,18 @@ KEY_HASH=os.getenv('VJ_ACCESS_SHA256','').strip()
 SESSION_SECRET=os.getenv('VJ_SESSION_SECRET','').strip()
 KEY_READY=AUTH_BASE and bool(re.fullmatch(r'[0-9a-f]{64}',KEY_HASH)) and len(SESSION_SECRET)>=64
 ATTEMPTS=[];ATTEMPT_LOCK=threading.Lock()
+def text_seeds():
+    seeds={}
+    for group,key in [('procesos','VJ_TXT_PROCESOS'),('liquidaciones','VJ_TXT_LIQUIDACIONES')]:
+        value=os.getenv(key,'')
+        if value and len(value)<=180000:seeds[group]=base64.b64decode(value,validate=True)
+    return seeds
+
 def private_books():
+    seeds=text_seeds()
+    if seeds:
+        try:return read_books(PG_URL,seeds)
+        except Exception:return [descriptor(g,r,False) for g,r in seeds.items()]
     books=[]
     for group,key,name in [('procesos','VJ_BOOK_PROCESOS','LISTADO DE PROCESOS.xlsx'),('liquidaciones','VJ_BOOK_LIQUIDACIONES','LISTADO DE LIQUIDACIÓN PATRIMONIAL.xlsx')]:
         value=os.getenv(key,'')
@@ -98,6 +111,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200,json.loads(row[0]) if row else {'cases':[],'corte':None})
     def do_POST(self):
         if urlsplit(self.path).path=='/api/auth/access':return self.access_login()
+        if urlsplit(self.path).path=='/api/inventory':return self.change_inventory()
         if urlsplit(self.path).path!='/api/snapshot':return self.reply(404,{'error':'not found'})
         if not self.authorized(WRITE):return self.reply(401,{'error':'unauthorized'})
         try:
@@ -119,6 +133,20 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute('INSERT OR IGNORE INTO snapshots(corte,payload) VALUES(?,?)',(cut,payload))
             self.reply(200,{'accepted':len(rows),'corte':cut})
         except (ValueError,TypeError,KeyError,AttributeError,TimeoutError):self.reply(400,{'error':'invalid snapshot'})
+    def change_inventory(self):
+        identity=self.google_identity()
+        if not identity:return self.reply(401,{'error':'Sesión no autorizada'})
+        if not PG_URL:return self.reply(503,{'error':'Almacenamiento permanente no conectado; no se guardó ningún cambio.'})
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=65536:return self.reply(413,{'error':'Tamaño inválido'})
+            self.connection.settimeout(15)
+            body=json.loads(self.rfile.read(n))
+            result=change(PG_URL,text_seeds(),body,identity['email'])
+            return self.reply(200,{'book':result})
+        except Conflict as e:return self.reply(409,{'error':str(e)})
+        except (ValueError,TypeError,KeyError,AttributeError) as e:return self.reply(400,{'error':str(e)})
+        except Exception:return self.reply(503,{'error':'No se pudo confirmar el guardado en la base de datos.'})
     def access_login(self):
         if not KEY_READY or self.headers.get('Origin')!=ORIGIN:return self.reply(403,{'error':'auth unavailable'})
         try:

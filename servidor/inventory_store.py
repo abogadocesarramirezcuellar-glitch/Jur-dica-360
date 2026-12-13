@@ -1,0 +1,60 @@
+"""Private editable TSV inventory. Identifiers are strings, never numbers."""
+import base64,csv,io,hashlib,re,datetime,json
+from pgstore import connect
+HEAD=['ITEM','PROCESO','JUZGADO','DEMANDANTE','DEMANDADO','RADICADO','ESTADO A LA FECHA']
+GROUPS=('procesos','liquidaciones')
+def revision(raw):return hashlib.sha256(raw).hexdigest()
+def decode(raw):
+    try:s=raw.decode('utf-8-sig')
+    except UnicodeDecodeError:s=raw.decode('cp1252')
+    rows=list(csv.reader(io.StringIO(s,newline=''),delimiter='\t'))
+    if not rows or rows[0]!=HEAD or any(len(r)!=7 for r in rows):raise ValueError('Estructura de listado inválida')
+    return rows
+def encode(rows):
+    s=io.StringIO(newline='');csv.writer(s,delimiter='\t',lineterminator='\r\n').writerows(rows)
+    return s.getvalue().encode('utf-8')
+def descriptor(group,raw,writable):
+    return {'group':group,'name':'LISTADO DE '+('PROCESOS' if group=='procesos' else 'LIQUIDACIONES PATRIMONIALES')+'.txt','base64':base64.b64encode(raw).decode('ascii'),'revision':revision(raw),'writable':writable}
+def schema(cur):
+    cur.execute('CREATE TABLE IF NOT EXISTS juridica360_inventory (grupo text PRIMARY KEY, contenido bytea NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())')
+    cur.execute('CREATE TABLE IF NOT EXISTS juridica360_inventory_audit (id bigserial PRIMARY KEY, grupo text NOT NULL, accion text NOT NULL, anterior bytea NOT NULL, posterior bytea NOT NULL, actor text NOT NULL, fecha timestamptz NOT NULL DEFAULT now())')
+def read_books(url,seeds):
+    if not url:return [descriptor(g,r,False) for g,r in seeds.items()]
+    with connect(url) as con,con.cursor() as cur:
+        schema(cur)
+        for group,raw in seeds.items():
+            decode(raw);cur.execute('INSERT INTO juridica360_inventory(grupo,contenido) VALUES (%s,%s) ON CONFLICT DO NOTHING',(group,raw))
+        cur.execute('SELECT grupo,contenido FROM juridica360_inventory ORDER BY grupo')
+        return [descriptor(g,bytes(r),True) for g,r in cur.fetchall() if g in GROUPS]
+class Conflict(Exception):pass
+def apply(rows,body):
+    action=body.get('action')
+    if action not in ('create','edit','delete'):raise ValueError('Acción inválida')
+    row=body.get('row')
+    if action!='create' and (type(row) is not int or row<2 or row>len(rows) or not any(v.strip() for v in rows[row-1])):raise ValueError('Fila no disponible')
+    if action=='delete':
+        if body.get('confirm') is not True:raise ValueError('Confirme eliminación')
+        del rows[row-1];return rows
+    values=body.get('values')
+    if not isinstance(values,list) or len(values)!=7 or any(not isinstance(v,str) or len(v)>8000 or '\n' in v or '\r' in v or '\t' in v for v in values):raise ValueError('Campos inválidos')
+    if not all(values[i].strip() for i in (0,1,2,3,5)):raise ValueError('Complete ítem, clase, despacho, demandante y radicado')
+    rad=values[5]
+    exact=bool(re.fullmatch(r'[0-9]{23}',rad) and '1900'<=rad[12:16]<=str(datetime.date.today().year) and rad[16:21]!='00000')
+    if not exact and not(action=='edit' and rad==rows[row-1][5]):raise ValueError('Ingrese el número exacto de 23 dígitos, con consecutivo judicial distinto de cero')
+    if action=='edit':rows[row-1]=values
+    else:rows.append(values)
+    return rows
+def change(url,seeds,body,actor):
+    group=body.get('group')
+    if group not in GROUPS or group not in seeds:raise ValueError('Listado inválido')
+    with connect(url) as con,con.cursor() as cur:
+        schema(cur)
+        cur.execute('INSERT INTO juridica360_inventory(grupo,contenido) VALUES (%s,%s) ON CONFLICT DO NOTHING',(group,seeds[group]))
+        cur.execute('SELECT contenido FROM juridica360_inventory WHERE grupo=%s FOR UPDATE',(group,))
+        raw=bytes(cur.fetchone()[0])
+        if body.get('revision')!=revision(raw):raise Conflict('El listado cambió. Actualice y repita.')
+        new=encode(apply(decode(raw),body))
+        if len(new)>120000:raise ValueError('Listado supera el límite')
+        cur.execute('UPDATE juridica360_inventory SET contenido=%s,updated_at=now() WHERE grupo=%s',(new,group))
+        cur.execute('INSERT INTO juridica360_inventory_audit(grupo,accion,anterior,posterior,actor) VALUES (%s,%s,%s,%s,%s)',(group,body['action'],raw,new,actor))
+        return descriptor(group,new,True)

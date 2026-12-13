@@ -41,3 +41,6 @@ Un registro con número en el archivo pertenece al inventario independientemente
 
 ## V4.9.1 presentación de identificadores
 La tabla, ficha normal y PDF solo muestran como radicado una cadena de 23 dígitos; si el archivo numérico no conserva ese dato, ofrecen consulta por partes. El valor literal de origen se conserva en un detalle técnico plegado y una columna de auditoría de Excel que no se usa como radicado. No se expanden exponentes, redondean ni completan dígitos.
+
+## V5.0 — Inventario editable
+Las fuentes TXT privadas VJ_TXT_PROCESOS y VJ_TXT_LIQUIDACIONES se inicializan en PostgreSQL, sin sobrescribir las ediciones ya guardadas. El portal permite crear, editar y eliminar filas de cada listado mediante API autenticada, control de revisión y auditoría. Los números originales se conservan como texto; consecutivos cero no son radicados exactos y no se fusionan por coincidencia. La edición requiere conexión real PostgreSQL, de lo contrario se deshabilita. Las copias de Drive son respaldo inicial, no sustituyen el inventario editado. La base gratuita vence el 12 de enero de 2027.
