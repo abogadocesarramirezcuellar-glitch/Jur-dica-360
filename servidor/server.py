@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from contextlib import contextmanager
 from pgstore import load_snapshot,probe,validated_cut
 import base64
-from inventory_store import read_books,change,Conflict,descriptor,verify_persistence,migrate_word
+from inventory_store import read_books,change,Conflict,descriptor,verify_persistence,migrate_word,migrate_liquidaciones_word
 PG_URL=os.getenv('VJ_DATABASE_URL','')
 WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
 CLIENT_ID=os.getenv('VJ_GOOGLE_CLIENT_ID','').strip();ALLOWED=os.getenv('VJ_ALLOWED_EMAIL','').strip().lower()
@@ -182,6 +182,12 @@ if __name__=='__main__':
                 outcome,count=migrate_word(PG_URL,text_seeds(),base64.b64decode(word,validate=True),expected,ALLOWED)
                 print('J360_WORD_IMPORT='+outcome+';RECORDS='+str(count),flush=True)
             except Exception:print('J360_WORD_IMPORT=FAIL',flush=True)
+        word_liq=os.getenv('VJ_WORD_LIQUIDACIONES','');expected_liq=os.getenv('VJ_WORD_LIQ_PREVIOUS_SHA','')
+        if word_liq and re.fullmatch(r'[0-9a-f]{64}',expected_liq):
+            try:
+                outcome,count,exact=migrate_liquidaciones_word(PG_URL,text_seeds(),base64.b64decode(word_liq,validate=True),expected_liq,ALLOWED)
+                print('J360_WORD_LIQ_IMPORT='+outcome+';RECORDS='+str(count)+';EXACT='+str(exact),flush=True)
+            except Exception:print('J360_WORD_LIQ_IMPORT=FAIL',flush=True)
         try:load_snapshot(PG_URL,os.getenv('VJ_CUT_JSON',''))
         except Exception:pass
         try:

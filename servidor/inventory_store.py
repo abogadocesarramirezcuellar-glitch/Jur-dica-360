@@ -114,3 +114,37 @@ def migrate_word(url,seeds,raw,expected,actor):
         cur.execute('UPDATE juridica360_inventory SET contenido=%s,updated_at=now() WHERE grupo=%s',(raw,'procesos'))
         cur.execute('INSERT INTO juridica360_inventory_audit(grupo,accion,anterior,posterior,actor) VALUES (%s,%s,%s,%s,%s)',('procesos',key,old,raw,actor))
         return 'APPLIED',count
+
+
+def validate_liquidaciones_word(raw):
+    """Accept the literal source, including a nonstandard digit count, but never normalize it."""
+    rows=decode(raw)
+    seen=set()
+    items=set()
+    exact=0
+    if len(rows)<2:raise ValueError('Word vacío')
+    for row in rows[1:]:
+        rad=row[5]
+        if not all(row[i].strip() for i in (0,1,2,3,5)) or not re.fullmatch(r'[0-9]{1,40}',rad) or rad in seen or row[0] in items:
+            raise ValueError('Inventario Word de liquidaciones inválido')
+        seen.add(rad)
+        items.add(row[0])
+        if len(rad)==23 and rad[16:21]!='00000' and '1900'<=rad[12:16]<=str(datetime.date.today().year):exact+=1
+    return len(seen),exact
+
+def migrate_liquidaciones_word(url,seeds,raw,expected,actor):
+    """One-time audited replacement of liquidaciones only; protect concurrent edits."""
+    count,exact=validate_liquidaciones_word(raw)
+    key='word_revision:'+revision(raw)
+    group='liquidaciones'
+    with connect(url) as con,con.cursor() as cur:
+        schema(cur)
+        cur.execute('INSERT INTO juridica360_inventory(grupo,contenido) VALUES (%s,%s) ON CONFLICT DO NOTHING',(group,seeds[group]))
+        cur.execute('SELECT contenido FROM juridica360_inventory WHERE grupo=%s FOR UPDATE',(group,))
+        old=bytes(cur.fetchone()[0])
+        cur.execute('SELECT 1 FROM juridica360_inventory_audit WHERE grupo=%s AND accion=%s LIMIT 1',(group,key))
+        if cur.fetchone():return 'ALREADY_APPLIED',count,exact
+        if revision(old)!=expected:return 'BASELINE_CHANGED',count,exact
+        cur.execute('UPDATE juridica360_inventory SET contenido=%s,updated_at=now() WHERE grupo=%s',(raw,group))
+        cur.execute('INSERT INTO juridica360_inventory_audit(grupo,accion,anterior,posterior,actor) VALUES (%s,%s,%s,%s,%s)',(group,key,old,raw,actor))
+        return 'APPLIED',count,exact

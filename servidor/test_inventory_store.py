@@ -18,3 +18,12 @@ for bad in ([HEAD,r],[HEAD,v,v],[HEAD]):
     try:validate_replacement(encode(bad));raise AssertionError('invalid replacement accepted')
     except ValueError:pass
 print('PASS: Word migration rejects incomplete and duplicate identifiers')
+
+from inventory_store import validate_liquidaciones_word
+literal=v[:];literal[0]='2';literal[5]='0000012345678202600123400'
+assert len(literal[5])==24
+assert validate_liquidaciones_word(encode([HEAD,v,literal]))==(2,1)
+assert decode(encode([HEAD,literal]))[1][5]==literal[5]
+try:validate_liquidaciones_word(encode([HEAD,v,v]));raise AssertionError('duplicate accepted')
+except ValueError:pass
+print('PASS: literal liquidation import; nonstandard digit count preserved separately')
