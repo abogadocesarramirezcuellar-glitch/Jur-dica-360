@@ -19,6 +19,7 @@ try:
     assert get('/health')[1]=={'status':'available','auth':False,'storage':False}
     assert get('/api/auth/config',origin)==(200,{'client_id':'','access_key':False})
     assert get('/api/snapshot',origin)[0]==401
+    assert get('/api/books',origin)[0]==401
     assert get('/api/auth/me',origin)[0]==401
     assert get('/api/auth/config',{'Origin':'https://other.test'})[0]==503
     print('PASS: configuration, no unauthorized access, no storage in setup mode')

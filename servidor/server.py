@@ -13,6 +13,14 @@ KEY_HASH=os.getenv('VJ_ACCESS_SHA256','').strip()
 SESSION_SECRET=os.getenv('VJ_SESSION_SECRET','').strip()
 KEY_READY=AUTH_BASE and bool(re.fullmatch(r'[0-9a-f]{64}',KEY_HASH)) and len(SESSION_SECRET)>=64
 ATTEMPTS=[];ATTEMPT_LOCK=threading.Lock()
+def private_books():
+    books=[]
+    for group,key,name in [('procesos','VJ_BOOK_PROCESOS','LISTADO DE PROCESOS.xlsx'),('liquidaciones','VJ_BOOK_LIQUIDACIONES','LISTADO DE LIQUIDACIÓN PATRIMONIAL.xlsx')]:
+        value=os.getenv(key,'')
+        if value and len(value)<=180000:
+            books.append({'group':group,'name':name,'revision':hashlib.sha256(value.encode()).hexdigest(),'base64':value})
+    return books
+
 def issue_session():
     exp=int(time.time())+3600
     payload=f'{exp}.{secrets.token_hex(16)}'
@@ -67,11 +75,18 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/auth/config':
             if not AUTH_BASE or self.headers.get('Origin')!=ORIGIN:return self.reply(503,{'error':'auth not configured'})
             return self.reply(200,{'client_id':CLIENT_ID if AUTH_READY else '', 'access_key':KEY_READY})
-        if path not in ('/api/auth/me','/api/snapshot'):return self.reply(404,{'error':'not found'})
+        if path not in ('/api/auth/me','/api/snapshot','/api/books'):return self.reply(404,{'error':'not found'})
         identity=self.google_identity()
         if not identity:return self.reply(401,{'error':'unauthorized'})
         if path=='/api/auth/me':return self.reply(200,identity)
-        if not READY:return self.reply(200,{'cases':[],'corte':None,'storage_pending':True})
+        if path=='/api/books':return self.reply(200,{'books':private_books()})
+        if not READY:
+            try:
+                cut=json.loads(os.getenv('VJ_CUT_JSON','null'))
+                if isinstance(cut,dict) and isinstance(cut.get('cases'),list) and cut.get('corte'):
+                    return self.reply(200,cut)
+            except (ValueError,TypeError):pass
+            return self.reply(200,{'cases':[],'corte':None,'storage_pending':True})
         with db() as c:row=c.execute('SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1').fetchone()
         self.reply(200,json.loads(row[0]) if row else {'cases':[],'corte':None})
     def do_POST(self):
