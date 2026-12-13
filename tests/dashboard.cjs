@@ -1,0 +1,11 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('index.html','utf8'),script=fs.readFileSync('app.js','utf8');
+const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+for(const m of script.matchAll(/\$\('([^']+)'\)/g)) assert(ids.has(m[1]),'Missing element '+m[1]);
+const metric=script.slice(script.indexOf('function historyPoints('),script.indexOf('function renderTrend('));
+const ctx={data:{historial:[{fecha:'2026-12-01',total:10,parciales:5,novedades:2},{fecha:'2026-12-02',total:0,parciales:0,novedades:null},{fecha:'2026-12-03',total:10,parciales:20,novedades:3}]}};
+vm.createContext(ctx);vm.runInContext(metric,ctx);
+assert.equal(JSON.stringify(ctx.historyPoints('coverage')),JSON.stringify([{label:'2026-12-01',value:50}]));
+assert.equal(JSON.stringify(ctx.historyPoints('news')),JSON.stringify([{label:'2026-12-01',value:2},{label:'2026-12-03',value:3}]));
+ctx.data=null;assert.equal(ctx.historyPoints('coverage').length,0);
+console.log('PASS: DOM anchors and verified-only historical metrics');
