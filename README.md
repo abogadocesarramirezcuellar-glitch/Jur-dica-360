@@ -32,3 +32,6 @@ El servidor lee las dos copias binarias desde variables privadas VJ_BOOK_PROCESO
 
 ## Conexión PostgreSQL
 El módulo pgstore.py registra de manera idempotente los cortes privados autorizados de VJ_CUT_JSON en PostgreSQL cuando existe VJ_DATABASE_URL. La configuración render-db.yaml referencia la base existente sin exponer su contraseña. Aplicar solamente tras revisar y aprobar el plan de adopción del servicio existente. La base gratuita caduca el 12/01/2027; conservar respaldo en Drive y definir persistencia posterior. Si la conexión falla se mantiene la lectura de la copia privada de Render, pero no se declara persistencia SQL verificada.
+
+## V4.7 importación revisada
+Las fichas repetidas de un mismo ITEM consecutivo se agrupan únicamente cuando coinciden número original, despacho, clase y al menos una parte. Las coincidencias exactas de radicado de 23 dígitos conservan las partes y fichas de todas las filas; los despachos divergentes se señalan. Un número Excel redondeado se muestra como valor original, sin usarlo como identificador judicial exacto. Se separa identificación del radicado de verificación de actuaciones. Las fuentes maestras conservan sus IDs privados en Drive.
