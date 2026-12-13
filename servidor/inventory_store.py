@@ -29,7 +29,12 @@ def read_books(url,seeds):
 class Conflict(Exception):pass
 def apply(rows,body):
     action=body.get('action')
-    if action not in ('create','edit','delete'):raise ValueError('Acción inválida')
+    if action not in ('create','edit','delete','delete_group'):raise ValueError('Acción inválida')
+    if action=='delete_group':
+        numbers=body.get('rows')
+        if body.get('confirm') is not True or not isinstance(numbers,list) or not numbers or len(numbers)!=len(set(numbers)) or any(type(n) is not int or n<2 or n>len(rows) or not any(v.strip() for v in rows[n-1]) for n in numbers):raise ValueError('Filas de eliminación inválidas')
+        for n in sorted(numbers,reverse=True):del rows[n-1]
+        return rows
     row=body.get('row')
     if action!='create' and (type(row) is not int or row<2 or row>len(rows) or not any(v.strip() for v in rows[row-1])):raise ValueError('Fila no disponible')
     if action=='delete':

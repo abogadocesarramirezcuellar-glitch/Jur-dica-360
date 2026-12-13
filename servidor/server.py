@@ -87,6 +87,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=='/health':return self.reply(200,{'status':'available','auth':AUTH_READY or KEY_READY,'storage':READY or probe(PG_URL)})
+        if path=='/health/inventory':
+            books=private_books()
+            return self.reply(200,{'available':len(books)==2,'writable':len(books)==2 and all(b.get('writable') for b in books)})
         if path=='/api/auth/config':
             if not AUTH_BASE or self.headers.get('Origin')!=ORIGIN:return self.reply(503,{'error':'auth not configured'})
             return self.reply(200,{'client_id':CLIENT_ID if AUTH_READY else '', 'access_key':KEY_READY})
@@ -169,6 +172,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     if PG_URL:
         try:load_snapshot(PG_URL,os.getenv('VJ_CUT_JSON',''))
+        except Exception:pass
+        try:read_books(PG_URL,text_seeds())
         except Exception:pass
     if READY:
         Path(DB).parent.mkdir(parents=True,exist_ok=True)

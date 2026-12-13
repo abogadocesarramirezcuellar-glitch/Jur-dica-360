@@ -9,3 +9,5 @@ assert apply(decode(raw),{'action':'create','values':v})[-1]==v
 assert apply(decode(raw),{'action':'delete','row':2,'confirm':True})==[HEAD]
 assert revision(raw)!=revision(encode([HEAD,v]))
 print('PASS: literal TSV, CRUD validation, deletion confirmation')
+
+assert apply([HEAD,r,r[:]],{'action':'delete_group','rows':[2,3],'confirm':True})==[HEAD]
