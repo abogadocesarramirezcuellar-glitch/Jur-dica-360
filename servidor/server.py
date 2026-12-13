@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from contextlib import contextmanager
 from pgstore import load_snapshot,probe,validated_cut
 import base64
-from inventory_store import read_books,change,Conflict,descriptor
+from inventory_store import read_books,change,Conflict,descriptor,verify_persistence
 PG_URL=os.getenv('VJ_DATABASE_URL','')
 WRITE=os.getenv('VJ_WRITE_TOKEN','');ORIGIN=os.getenv('VJ_ORIGIN','');DB=os.getenv('VJ_DB','');MAX=16*1024*1024
 CLIENT_ID=os.getenv('VJ_GOOGLE_CLIENT_ID','').strip();ALLOWED=os.getenv('VJ_ALLOWED_EMAIL','').strip().lower()
@@ -173,8 +173,9 @@ if __name__=='__main__':
     if PG_URL:
         try:load_snapshot(PG_URL,os.getenv('VJ_CUT_JSON',''))
         except Exception:pass
-        try:read_books(PG_URL,text_seeds())
-        except Exception:pass
+        try:
+            print('J360_INVENTORY_DATABASE='+('PASS' if verify_persistence(PG_URL,text_seeds()) else 'FAIL'),flush=True)
+        except Exception:print('J360_INVENTORY_DATABASE=FAIL',flush=True)
     if READY:
         Path(DB).parent.mkdir(parents=True,exist_ok=True)
         with db() as c:pass

@@ -63,3 +63,23 @@ def change(url,seeds,body,actor):
         cur.execute('UPDATE juridica360_inventory SET contenido=%s,updated_at=now() WHERE grupo=%s',(new,group))
         cur.execute('INSERT INTO juridica360_inventory_audit(grupo,accion,anterior,posterior,actor) VALUES (%s,%s,%s,%s,%s)',(group,body['action'],raw,new,actor))
         return descriptor(group,new,True)
+
+def verify_persistence(url,seeds):
+    """Check seeded inventories and exercise SQL transaction in a temporary table."""
+    books=read_books(url,seeds)
+    if len(books)!=2 or not all(b['writable'] for b in books):return False
+    with connect(url) as con,con.cursor() as cur:
+        cur.execute('SELECT count(*) FROM juridica360_inventory WHERE grupo IN (%s,%s)',GROUPS)
+        if cur.fetchone()[0]!=2:return False
+        cur.execute('CREATE TEMP TABLE j360_crud_smoke (id text PRIMARY KEY, radicado text NOT NULL) ON COMMIT DROP')
+        value='00000000000020260000100'
+        cur.execute('INSERT INTO j360_crud_smoke VALUES (%s,%s)',('test',value))
+        cur.execute('SELECT radicado FROM j360_crud_smoke WHERE id=%s',('test',))
+        if cur.fetchone()[0]!=value:return False
+        changed='00000000000020260000200'
+        cur.execute('UPDATE j360_crud_smoke SET radicado=%s WHERE id=%s',(changed,'test'))
+        cur.execute('SELECT radicado FROM j360_crud_smoke WHERE id=%s',('test',))
+        if cur.fetchone()[0]!=changed:return False
+        cur.execute('DELETE FROM j360_crud_smoke WHERE id=%s',('test',))
+        cur.execute('SELECT count(*) FROM j360_crud_smoke')
+        return cur.fetchone()[0]==0
